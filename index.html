@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#191813">
+  <title>人机五子棋 · 离线对弈</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root {
+      color-scheme: dark;
+      font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+      background: #191813;
+      color: #f4efe4;
+      --gold: #d7b878;
+      --muted: #aaa395;
+      --panel: #25231d;
+      --line: #454137;
+    }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 50% 0, #373125 0, #191813 58%); }
+    button { font: inherit; }
+    button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+    .hidden { display: none !important; }
+    .btn {
+      padding: 9px 14px;
+      border: 1px solid #5b5342;
+      border-radius: 7px;
+      background: #353127;
+      color: #eee6d7;
+      cursor: pointer;
+    }
+    .btn:hover { background: #464031; border-color: #817254; }
+    .btn.primary { border-color: #c6a869; background: #b7985e; color: #19150e; font-weight: 700; }
+    .btn.primary:hover { background: #d1b578; }
+    .btn.danger { color: #e6aaa0; border-color: #684a42; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+    .app { width: min(1120px, 100%); margin: auto; padding: 22px; }
+    .app-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 15px; margin-bottom: 18px; }
+    .eyebrow { color: var(--gold); font-size: 10px; letter-spacing: 3px; }
+    h1 { margin: 4px 0 0; font-family: "STKaiti", "KaiTi", serif; font-size: 34px; font-weight: 500; letter-spacing: 5px; }
+    .rule-label { color: #928a7a; font-size: 11px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 255px; gap: 18px; align-items: start; }
+    .board-shell {
+      position: relative;
+      width: min(100%, calc(100vh - 130px));
+      max-width: 750px;
+      margin: auto;
+      aspect-ratio: 1;
+      border: 1px solid #6b5738;
+      border-radius: 9px;
+      overflow: hidden;
+      background: #c99e5c;
+      box-shadow: 0 18px 50px #080704aa, inset 0 0 25px #67451b55;
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+    .board-shell.locked canvas { cursor: wait; }
+    .side { display: grid; gap: 12px; }
+    .panel { padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: #25231de8; }
+    .status-dot { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: #d7b878; box-shadow: 0 0 8px #d7b87855; }
+    .status-dot.thinking { animation: pulse 1s infinite alternate; }
+    @keyframes pulse { to { opacity: .3; } }
+    #statusText { font-size: 14px; line-height: 1.6; }
+    .status-detail { min-height: 32px; margin-top: 5px; color: var(--muted); font-size: 10px; line-height: 1.6; }
+    .players { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    .player-card { padding: 9px; border: 1px solid #403b31; border-radius: 7px; color: #aaa294; font-size: 10px; }
+    .player-card.active { border-color: #b7985e; background: #332f25; color: #eee4d0; }
+    .player-card strong { display: block; margin: 4px 0 2px; color: #f4efe4; font-size: 12px; }
+    .stone-icon { display: inline-block; width: 12px; height: 12px; margin-right: 5px; border-radius: 50%; vertical-align: -2px; }
+    .stone-icon.black { background: #080908; border: 1px solid #555; }
+    .stone-icon.white { background: #f4f1e9; border: 1px solid #ccc; }
+    .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .info-cell { color: #928a7b; font-size: 10px; }
+    .info-cell strong { display: block; margin-top: 4px; color: #e9e0d0; font-size: 14px; font-variant-numeric: tabular-nums; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; text-align: center; }
+    .stat { color: #918879; font-size: 9px; }
+    .stat strong { display: block; margin-bottom: 3px; color: #e8ddc9; font-size: 18px; }
+    .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .controls .btn { padding: 9px 6px; font-size: 11px; }
+    .local-note { margin: 0; color: #756f63; font-size: 9px; line-height: 1.7; text-align: center; }
+
+    .modal { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: #11100ddf; }
+    .dialog {
+      width: min(460px, 100%);
+      padding: 28px;
+      border: 1px solid #665b46;
+      border-radius: 12px;
+      background: #29261f;
+      box-shadow: 0 25px 80px #0008;
+      text-align: center;
+    }
+    .dialog h2 { margin: 6px 0 8px; font-family: "STKaiti", "KaiTi", serif; font-size: 30px; font-weight: 500; letter-spacing: 3px; }
+    .dialog p { color: #a9a092; font-size: 12px; line-height: 1.8; }
+    .color-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 20px 0 12px; }
+    .color-option { padding: 15px 8px; border: 1px solid #5a513f; border-radius: 9px; background: #332f26; color: #eee5d4; cursor: pointer; }
+    .color-option:hover { border-color: #c1a369; background: #40392b; }
+    .color-option .big-stone { display: block; width: 33px; height: 33px; margin: 0 auto 9px; border-radius: 50%; box-shadow: 0 4px 8px #0006; }
+    .color-option .big-stone.black { background: radial-gradient(circle at 35% 28%, #555, #050505 65%); }
+    .color-option .big-stone.white { background: radial-gradient(circle at 35% 28%, #fff, #d6d2c9 70%); }
+    .dialog-actions { display: flex; justify-content: center; gap: 8px; margin-top: 15px; }
+    .dialog-stats { margin-top: 17px; padding-top: 13px; border-top: 1px solid #464034; color: #a99e8b; font-size: 11px; }
+    .result-stone { width: 42px; height: 42px; margin: 0 auto 10px; border-radius: 50%; }
+
+    @media (max-width: 850px) {
+      .app { padding: 13px; }
+      .layout { grid-template-columns: 1fr; }
+      .board-shell { width: min(100%, calc(100vh - 110px)); }
+      .side { grid-template-columns: 1fr 1fr; }
+      .side .panel:first-child { grid-column: 1 / -1; }
+      .local-note { grid-column: 1 / -1; }
+    }
+    @media (max-width: 520px) {
+      .app { padding: 9px; }
+      .app-head { margin-bottom: 9px; align-items: center; }
+      h1 { font-size: 25px; }
+      .rule-label { font-size: 9px; text-align: right; }
+      .board-shell { width: 100%; }
+      .side { grid-template-columns: 1fr; gap: 8px; }
+      .side .panel:first-child { grid-column: auto; }
+      .panel { padding: 11px; }
+      .players { margin-top: 8px; }
+      .dialog { padding: 22px 17px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="app-head">
+      <div><div class="eyebrow">OFFLINE GOMOKU</div><h1>人机五子棋</h1></div>
+      <div class="rule-label">15×15 · 无禁手<br>五连及以上获胜</div>
+    </header>
+    <div class="layout">
+      <section class="board-shell locked" id="boardShell">
+        <canvas id="boardCanvas" width="750" height="750" aria-label="十五路五子棋棋盘"></canvas>
+      </section>
+      <aside class="side">
+        <section class="panel">
+          <div><span class="status-dot" id="statusDot"></span><span id="statusText">尚未开始对局</span></div>
+          <div class="status-detail" id="statusDetail">选择先后手后，即可与最强 AI 对弈。</div>
+          <div class="players">
+            <div class="player-card" id="humanCard"><span>玩家</span><strong id="humanColor">未选择</strong><span id="humanTime">00:00</span></div>
+            <div class="player-card" id="aiCard"><span>最强 AI</span><strong id="aiColor">等待开局</strong><span id="aiTime">00:00</span></div>
+          </div>
+        </section>
+        <section class="panel info-grid">
+          <div class="info-cell">当前手数<strong id="moveCount">0</strong></div>
+          <div class="info-cell">本局用时<strong id="totalTime">00:00</strong></div>
+        </section>
+        <section class="panel">
+          <div class="stats">
+            <div class="stat"><strong id="wins">0</strong>胜</div>
+            <div class="stat"><strong id="losses">0</strong>负</div>
+            <div class="stat"><strong id="draws">0</strong>和</div>
+            <div class="stat"><strong id="streak">0</strong>连胜</div>
+          </div>
+        </section>
+        <section class="panel controls">
+          <button class="btn" id="newGameBtn" type="button">新对局</button>
+          <button class="btn danger" id="resignBtn" type="button" disabled>认输</button>
+        </section>
+        <p class="local-note">棋局、用时与战绩仅保存在当前浏览器<br>无声音 · 无禁手 · 无悔棋与提示</p>
+      </aside>
+    </div>
+  </main>
+
+  <div class="modal" id="startModal">
+    <div class="dialog">
+      <div class="eyebrow">CHOOSE YOUR STONE</div>
+      <h2>人机五子棋</h2>
+      <p>黑棋先行，连续五颗或以上即获胜。<br>AI 使用开局库与深度搜索，每步可能需要数秒。</p>
+      <div class="color-options">
+        <button class="color-option" data-color="1" type="button"><span class="big-stone black"></span>执黑 · 我先手</button>
+        <button class="color-option" data-color="2" type="button"><span class="big-stone white"></span>执白 · AI 先手</button>
+      </div>
+      <button class="btn hidden" id="continueGameBtn" type="button">继续上次未完成的对局</button>
+      <div class="dialog-stats" id="startStats">战绩 0 胜 · 0 负 · 0 和</div>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="confirmModal">
+    <div class="dialog">
+      <h2 id="confirmTitle">确认操作</h2>
+      <p id="confirmText"></p>
+      <div class="dialog-actions"><button class="btn" id="confirmCancel" type="button">取消</button><button class="btn danger" id="confirmOk" type="button">确认</button></div>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="resultModal">
+    <div class="dialog">
+      <div class="result-stone" id="resultStone"></div>
+      <h2 id="resultTitle">对局结束</h2>
+      <p id="resultText"></p>
+      <div class="dialog-actions"><button class="btn primary" id="resultNewBtn" type="button">再来一局</button></div>
+    </div>
+  </div>
+
+  <script type="text/worker" id="aiWorkerSource">
+    const N = 15, CELLS = 225, WIN = 100000000, INF = 2000000000;
+    const DIRECTIONS = [[1,0],[0,1],[1,1],[1,-1]];
+    const WINDOWS = [], CELL_WINDOWS = Array.from({length: CELLS},() => []);
+    let board, aiColor, deadline, nodes, stopped, hash, bestRoot, tt;
+
+    for (let row = 0; row < N; row++) for (let col = 0; col < N; col++) {
+      for (const [dx,dy] of DIRECTIONS) {
+        if (col+dx*4 < 0 || col+dx*4 >= N || row+dy*4 < 0 || row+dy*4 >= N) continue;
+        const window = [];
+        for (let k = 0; k < 5; k++) window.push((row+dy*k)*N+col+dx*k);
+        const id = WINDOWS.length; WINDOWS.push(window);
+        for (const index of window) CELL_WINDOWS[index].push(id);
+      }
+    }
+
+    function rngFactory(seed) {
+      return () => { let t = seed += 0x6D2B79F5; t = Math.imul(t^t>>>15,t|1); t ^= t+Math.imul(t^t>>>7,t|61); return ((t^t>>>14)>>>0)/4294967296; };
+    }
+    const random = rngFactory(20261228);
+    const ZOBRIST = [Array.from({length: CELLS},() => (random()*4294967296)>>>0),Array.from({length: CELLS},() => (random()*4294967296)>>>0)];
+    const BOOK_LINES = [
+      [[7,7],[6,6],[8,7],[6,7],[8,8],[5,6]],
+      [[7,7],[7,6],[6,7],[8,6],[8,8],[6,6]],
+      [[7,7],[6,8],[7,8],[8,8],[6,7],[8,6]],
+      [[7,7],[8,8],[7,6],[8,6],[6,6],[7,8]]
+    ];
+
+    function checkTime() {
+      if ((nodes & 511) === 0 && performance.now() >= deadline) { stopped = true; throw 0; }
+    }
+    function inside(x,y) { return x >= 0 && x < N && y >= 0 && y < N; }
+    function isWinAt(index,color) {
+      const row = Math.floor(index/N), col = index%N;
+      for (const [dx,dy] of DIRECTIONS) {
+        let count = 1;
+        for (const sign of [-1,1]) {
+          let x = col+dx*sign, y = row+dy*sign;
+          while (inside(x,y) && board[y*N+x] === color) { count++; x += dx*sign; y += dy*sign; }
+        }
+        if (count >= 5) return true;
+      }
+      return false;
+    }
+    function candidates(distance = 2) {
+      const marked = new Uint8Array(CELLS), result = [];
+      let occupied = 0;
+      for (let index = 0; index < CELLS; index++) {
+        if (!board[index]) continue;
+        occupied++;
+        const row = Math.floor(index/N), col = index%N;
+        for (let dy = -distance; dy <= distance; dy++) for (let dx = -distance; dx <= distance; dx++) {
+          const x = col+dx, y = row+dy;
+          if (inside(x,y) && !board[y*N+x]) marked[y*N+x] = 1;
+        }
+      }
+      if (!occupied) return [7*N+7];
+      for (let i = 0; i < CELLS; i++) if (marked[i]) result.push(i);
+      return result;
+    }
+    function tactics(color) {
+      const wins = [], blocks = [], opponent = 3-color;
+      for (const index of candidates(1)) {
+        board[index] = color;
+        if (isWinAt(index,color)) wins.push(index);
+        board[index] = opponent;
+        if (isWinAt(index,opponent)) blocks.push(index);
+        board[index] = 0;
+      }
+      return { wins,blocks };
+    }
+    function runScore(count,open) {
+      if (count >= 5) return WIN;
+      if (count === 4) return open === 2 ? 1000000 : open === 1 ? 80000 : 0;
+      if (count === 3) return open === 2 ? 40000 : open === 1 ? 1500 : 0;
+      if (count === 2) return open === 2 ? 800 : open === 1 ? 100 : 0;
+      return open ? 8 : 0;
+    }
+    function pointScore(index,color) {
+      const row = Math.floor(index/N), col = index%N;
+      let score = 0;
+      for (const [dx,dy] of DIRECTIONS) {
+        let count = 1, open = 0;
+        for (const sign of [-1,1]) {
+          let x = col+dx*sign, y = row+dy*sign;
+          while (inside(x,y) && board[y*N+x] === color) { count++; x += dx*sign; y += dy*sign; }
+          if (inside(x,y) && !board[y*N+x]) open++;
+        }
+        score += runScore(count,open);
+      }
+      for (const id of CELL_WINDOWS[index]) {
+        let own = 0, other = 0;
+        for (const cell of WINDOWS[id]) { if (board[cell] === color) own++; else if (board[cell]) other++; }
+        if (!other && own > 1) score += own === 4 ? 16000 : own === 3 ? 650 : own === 2 ? 45 : 0;
+      }
+      return score;
+    }
+    function generateMoves(color,limit) {
+      const tactical = tactics(color);
+      if (tactical.wins.length) return tactical.wins;
+      if (tactical.blocks.length) return tactical.blocks;
+      const opponent = 3-color, moves = candidates(2);
+      for (let i = 0; i < moves.length; i++) {
+        const index = moves[i];
+        board[index] = color;
+        const attack = pointScore(index,color);
+        board[index] = opponent;
+        const defense = pointScore(index,opponent);
+        board[index] = 0;
+        const row = Math.floor(index/N), col = index%N;
+        moves[i] = { index,score: attack*1.08+defense+Math.max(0,20-(Math.abs(row-7)+Math.abs(col-7))*2) };
+      }
+      moves.sort((a,b) => b.score-a.score);
+      return moves.slice(0,limit).map(move => move.index);
+    }
+    function evaluate(perspective) {
+      let black = 0, white = 0;
+      for (const window of WINDOWS) {
+        let b = 0, w = 0;
+        for (const index of window) { const v = board[index]; if (v === 1) b++; else if (v === 2) w++; }
+        if (b && w) continue;
+        const count = b || w;
+        if (!count) continue;
+        const value = count === 4 ? 20000 : count === 3 ? 700 : count === 2 ? 50 : 2;
+        if (b) black += value; else white += value;
+      }
+      for (let index = 0; index < CELLS; index++) {
+        const color = board[index];
+        if (!color) continue;
+        const row = Math.floor(index/N), col = index%N;
+        let value = 0;
+        for (const [dx,dy] of DIRECTIONS) {
+          const px = col-dx, py = row-dy;
+          if (inside(px,py) && board[py*N+px] === color) continue;
+          let count = 0, x = col, y = row;
+          while (inside(x,y) && board[y*N+x] === color) { count++; x += dx; y += dy; }
+          let open = inside(x,y) && !board[y*N+x] ? 1 : 0;
+          x = col-dx; y = row-dy;
+          if (inside(x,y) && !board[y*N+x]) open++;
+          value += runScore(count,open);
+        }
+        if (color === 1) black += value; else white += value;
+      }
+      return perspective === 1 ? black-white : white-black;
+    }
+    function place(index,color) { board[index] = color; hash = (hash^ZOBRIST[color-1][index])>>>0; }
+    function undo(index,color) { board[index] = 0; hash = (hash^ZOBRIST[color-1][index])>>>0; }
+    function quiescence(alpha,beta,color,ply,depth) {
+      nodes++; checkTime();
+      const tactical = tactics(color);
+      if (tactical.wins.length) return WIN-ply*100;
+      if (!tactical.blocks.length) return evaluate(color);
+      if (depth <= 0) return -500000+Math.trunc(evaluate(color)*.1);
+      let best = -INF;
+      for (const index of tactical.blocks.slice(0,4)) {
+        place(index,color);
+        const score = -quiescence(-beta,-alpha,3-color,ply+1,depth-1);
+        undo(index,color);
+        if (score > best) best = score;
+        if (best > alpha) alpha = best;
+        if (alpha >= beta) break;
+      }
+      return best;
+    }
+    function negamax(depth,alpha,beta,color,ply) {
+      nodes++; checkTime();
+      if (depth <= 0) return quiescence(alpha,beta,color,ply,2);
+      const key = hash+":"+color, old = tt.get(key), originalAlpha = alpha;
+      if (old && old.depth >= depth) {
+        if (old.flag === 0) return old.score;
+        if (old.flag === 1 && old.score > alpha) alpha = old.score;
+        else if (old.flag === 2 && old.score < beta) beta = old.score;
+        if (alpha >= beta) return old.score;
+      }
+      const limit = depth >= 4 ? 11 : depth === 3 ? 10 : 8;
+      const moves = generateMoves(color,limit);
+      if (!moves.length) return 0;
+      if (old && old.best !== undefined && moves.includes(old.best)) { moves.splice(moves.indexOf(old.best),1); moves.unshift(old.best); }
+      let best = -INF, bestMove = moves[0];
+      for (const index of moves) {
+        place(index,color);
+        const score = isWinAt(index,color) ? WIN-ply*100 : -negamax(depth-1,-beta,-alpha,3-color,ply+1);
+        undo(index,color);
+        if (score > best) { best = score; bestMove = index; }
+        if (score > alpha) alpha = score;
+        if (alpha >= beta) break;
+      }
+      const flag = best <= originalAlpha ? 2 : best >= beta ? 1 : 0;
+      if (tt.size < 130000) tt.set(key,{depth,score: best,flag,best: bestMove});
+      return best;
+    }
+    function rootSearch(depth,previousBest) {
+      const opponent = 3-aiColor, moves = generateMoves(aiColor,18);
+      if (previousBest !== null && moves.includes(previousBest)) { moves.splice(moves.indexOf(previousBest),1); moves.unshift(previousBest); }
+      let alpha = -INF, best = moves[0], bestScore = -INF;
+      for (const index of moves) {
+        place(index,aiColor);
+        const score = isWinAt(index,aiColor) ? WIN : -negamax(depth-1,-INF,-alpha,opponent,1);
+        undo(index,aiColor);
+        if (score > bestScore) { bestScore = score; best = index; }
+        if (score > alpha) alpha = score;
+      }
+      return { index: best,score: bestScore };
+    }
+    function transformPoint(point,rotation,flip) {
+      let [x,y] = point;
+      if (flip) x = 14-x;
+      for (let i = 0; i < rotation; i++) { const oldX = x; x = 14-y; y = oldX; }
+      return [x,y];
+    }
+    function openingBook(history,seed) {
+      if (history.length >= 6) return null;
+      const matches = [];
+      for (let line = 0; line < BOOK_LINES.length; line++) for (let rotation = 0; rotation < 4; rotation++) for (let flip = 0; flip < 2; flip++) {
+        const transformed = BOOK_LINES[line].map(point => transformPoint(point,rotation,flip));
+        let valid = true;
+        for (let i = 0; i < history.length; i++) {
+          const point = transformed[i];
+          if (!point || history[i].index !== point[1]*N+point[0]) { valid = false; break; }
+        }
+        if (valid) {
+          const point = transformed[history.length], index = point[1]*N+point[0];
+          if (!board[index]) matches.push(index);
+        }
+      }
+      return matches.length ? matches[seed%matches.length] : null;
+    }
+    function handleMove(data) {
+      const started = performance.now();
+      board = Int8Array.from(data.board); aiColor = data.aiColor;
+      deadline = started+data.timeLimit; nodes = 0; stopped = false; hash = 0; tt = new Map(); bestRoot = null;
+      for (let i = 0; i < CELLS; i++) if (board[i]) hash = (hash^ZOBRIST[board[i]-1][i])>>>0;
+      const immediate = tactics(aiColor);
+      let chosen = immediate.wins.length ? immediate.wins[0] : immediate.blocks.length ? immediate.blocks[0] : openingBook(data.history,data.seed);
+      if (chosen === null || chosen === undefined || board[chosen]) {
+        const fallback = generateMoves(aiColor,18);
+        chosen = fallback[0];
+        let completedDepth = 0;
+        try {
+          for (let depth = 1; depth <= 8 && performance.now() < deadline; depth++) {
+            const result = rootSearch(depth,bestRoot);
+            if (!result || result.index === undefined) break;
+            bestRoot = result.index; chosen = result.index; completedDepth = depth;
+            postMessage({ type: "progress",gameId: data.gameId,depth: completedDepth,nodes,elapsed: Math.round(performance.now()-started) });
+            if (Math.abs(result.score) > WIN/2) break;
+          }
+        } catch (error) { if (error !== 0) throw error; }
+      }
+      postMessage({ type: "result",gameId: data.gameId,index: chosen,nodes,elapsed: Math.round(performance.now()-started),stopped });
+    }
+    onmessage = event => handleMove(event.data);
+  </script>
+
+  <script>
+  (() => {
+    "use strict";
+    const N = 15, EMPTY = 0, BLACK = 1, WHITE = 2, GAME_KEY = "offlineGomokuGameV1", STATS_KEY = "offlineGomokuStatsV1";
+    const AI_TIME = 7500;
+    const $ = id => document.getElementById(id);
+    const canvas = $("boardCanvas"), ctx = canvas.getContext("2d");
+    const PAD = 48, STEP = (canvas.width-PAD*2)/(N-1);
+    let board = Array(225).fill(0), history = [], playerColor = BLACK, currentTurn = BLACK;
+    let playing = false, thinking = false, gameId = 0, worker = null, workerFallback = false;
+    let totalMs = 0, blackMs = 0, whiteMs = 0, lastTick = Date.now(), confirmAction = null;
+    let stats = loadStats();
+
+    function loadStats() {
+      try {
+        const value = JSON.parse(localStorage.getItem(STATS_KEY) || "{}");
+        return { wins: value.wins|0,losses: value.losses|0,draws: value.draws|0,streak: value.streak|0,bestStreak: value.bestStreak|0 };
+      } catch (_) { return { wins: 0,losses: 0,draws: 0,streak: 0,bestStreak: 0 }; }
+    }
+    function storeStats() { try { localStorage.setItem(STATS_KEY,JSON.stringify(stats)); } catch (_) {} }
+    function colorName(color) { return color === BLACK ? "黑棋" : "白棋"; }
+    function formatTime(ms) {
+      const seconds = Math.floor(ms/1000), minutes = Math.floor(seconds/60);
+      return String(minutes).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
+    }
+    function updateStats() {
+      $("wins").textContent = stats.wins; $("losses").textContent = stats.losses; $("draws").textContent = stats.draws; $("streak").textContent = stats.streak;
+      $("startStats").textContent = `战绩 ${stats.wins} 胜 · ${stats.losses} 负 · ${stats.draws} 和 · 最佳连胜 ${stats.bestStreak}`;
+    }
+    function tickTimer() {
+      const now = Date.now();
+      if (playing && !document.hidden) {
+        const delta = Math.max(0,now-lastTick);
+        totalMs += delta;
+        if (currentTurn === BLACK) blackMs += delta; else whiteMs += delta;
+      }
+      lastTick = now;
+      $("totalTime").textContent = formatTime(totalMs);
+      $("humanTime").textContent = formatTime(playerColor === BLACK ? blackMs : whiteMs);
+      $("aiTime").textContent = formatTime(playerColor === BLACK ? whiteMs : blackMs);
+    }
+    function setStatus(text,detail = "",isThinking = false) {
+      $("statusText").textContent = text; $("statusDetail").textContent = detail;
+      $("statusDot").classList.toggle("thinking",isThinking);
+      $("boardShell").classList.toggle("locked",isThinking || !playing);
+      $("humanCard").classList.toggle("active",playing && currentTurn === playerColor);
+      $("aiCard").classList.toggle("active",playing && currentTurn !== playerColor);
+    }
+    function updateUI() {
+      $("moveCount").textContent = history.length;
+      $("humanColor").innerHTML = `<span class="stone-icon ${playerColor === BLACK ? "black" : "white"}"></span>${colorName(playerColor)}`;
+      $("aiColor").innerHTML = `<span class="stone-icon ${playerColor === BLACK ? "white" : "black"}"></span>${colorName(3-playerColor)}`;
+      $("resignBtn").disabled = !playing;
+      tickTimer(); updateStats();
+    }
+
+    function drawBoard() {
+      const wood = ctx.createLinearGradient(0,0,750,750);
+      wood.addColorStop(0,"#dbb875"); wood.addColorStop(.45,"#cfa461"); wood.addColorStop(1,"#bb8d4d");
+      ctx.fillStyle = wood; ctx.fillRect(0,0,750,750);
+      ctx.globalAlpha = .1; ctx.strokeStyle = "#704719"; ctx.lineWidth = 1;
+      for (let i = 0; i < 32; i++) {
+        const y = 12+i*23+(i%3)*3;
+        ctx.beginPath(); ctx.moveTo(0,y); ctx.bezierCurveTo(190,y-9,390,y+11,750,y-3); ctx.stroke();
+      }
+      ctx.globalAlpha = 1; ctx.strokeStyle = "#5d4325"; ctx.lineWidth = 1.25;
+      for (let i = 0; i < N; i++) {
+        const p = PAD+i*STEP;
+        ctx.beginPath(); ctx.moveTo(PAD,p); ctx.lineTo(750-PAD,p); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(p,PAD); ctx.lineTo(p,750-PAD); ctx.stroke();
+      }
+      ctx.fillStyle = "#5d4325";
+      for (const [row,col] of [[3,3],[3,11],[7,7],[11,3],[11,11]]) {
+        ctx.beginPath(); ctx.arc(PAD+col*STEP,PAD+row*STEP,4.3,0,Math.PI*2); ctx.fill();
+      }
+      for (let index = 0; index < 225; index++) if (board[index]) drawStone(index,board[index]);
+    }
+    function drawStone(index,color) {
+      const row = Math.floor(index/N), col = index%N, x = PAD+col*STEP, y = PAD+row*STEP, radius = STEP*.43;
+      ctx.save(); ctx.shadowColor = "#3a240c99"; ctx.shadowBlur = 5; ctx.shadowOffsetY = 3;
+      const gradient = ctx.createRadialGradient(x-radius*.35,y-radius*.4,radius*.08,x,y,radius);
+      if (color === BLACK) { gradient.addColorStop(0,"#666"); gradient.addColorStop(.35,"#272727"); gradient.addColorStop(1,"#030303"); }
+      else { gradient.addColorStop(0,"#fff"); gradient.addColorStop(.55,"#f4f1e9"); gradient.addColorStop(1,"#c6c0b3"); }
+      ctx.fillStyle = gradient; ctx.beginPath(); ctx.arc(x,y,radius,0,Math.PI*2); ctx.fill(); ctx.restore();
+    }
+    function isWinAt(index,color,state = board) {
+      const row = Math.floor(index/N), col = index%N;
+      for (const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]) {
+        let count = 1;
+        for (const sign of [-1,1]) {
+          let x = col+dx*sign, y = row+dy*sign;
+          while (x >= 0 && x < N && y >= 0 && y < N && state[y*N+x] === color) { count++; x += dx*sign; y += dy*sign; }
+        }
+        if (count >= 5) return true;
+      }
+      return false;
+    }
+
+    function saveGame() {
+      if (!playing) return;
+      tickTimer();
+      const data = { board,history,playerColor,currentTurn,totalMs,blackMs,whiteMs };
+      try { localStorage.setItem(GAME_KEY,JSON.stringify(data)); } catch (_) {}
+    }
+    function hasSavedGame() {
+      try {
+        const data = JSON.parse(localStorage.getItem(GAME_KEY) || "null");
+        return !!(data && Array.isArray(data.board) && data.board.length === 225 && Array.isArray(data.history) && data.history.length < 225 && (data.playerColor === 1 || data.playerColor === 2));
+      } catch (_) { return false; }
+    }
+    function clearSavedGame() { try { localStorage.removeItem(GAME_KEY); } catch (_) {} }
+    function restoreGame() {
+      let data;
+      try { data = JSON.parse(localStorage.getItem(GAME_KEY) || "null"); } catch (_) {}
+      if (!data || !Array.isArray(data.board) || data.board.length !== 225) return;
+      stopAI(); gameId++;
+      board = data.board.map(value => value === 1 || value === 2 ? value : 0);
+      history = Array.isArray(data.history) ? data.history : [];
+      playerColor = data.playerColor === 2 ? 2 : 1;
+      currentTurn = data.currentTurn === 2 ? 2 : 1;
+      totalMs = Math.max(0,Number(data.totalMs) || 0); blackMs = Math.max(0,Number(data.blackMs) || 0); whiteMs = Math.max(0,Number(data.whiteMs) || 0);
+      playing = true; thinking = false; lastTick = Date.now();
+      $("startModal").classList.add("hidden"); $("resultModal").classList.add("hidden");
+      drawBoard(); updateUI();
+      if (currentTurn === playerColor) setStatus("轮到你落子",`你执${colorName(playerColor)}，点击棋盘交叉点。`);
+      else requestAI();
+    }
+    function newGame(color) {
+      stopAI(); gameId++; clearSavedGame();
+      board = Array(225).fill(0); history = []; playerColor = color; currentTurn = BLACK;
+      totalMs = 0; blackMs = 0; whiteMs = 0; lastTick = Date.now(); playing = true; thinking = false;
+      $("startModal").classList.add("hidden"); $("resultModal").classList.add("hidden");
+      drawBoard(); updateUI(); saveGame();
+      if (playerColor === BLACK) setStatus("轮到你落子","你执黑棋，请落下第一子。");
+      else requestAI();
+    }
+    function placeStone(index,color) {
+      if (board[index] !== EMPTY) return false;
+      board[index] = color; history.push({ index,color });
+      drawBoard(); updateUI();
+      if (isWinAt(index,color)) { finishGame(color); return true; }
+      if (history.length === 225) { finishGame(0); return true; }
+      currentTurn = 3-currentTurn; saveGame(); updateUI();
+      return true;
+    }
+    function humanMove(index) {
+      if (!playing || thinking || currentTurn !== playerColor || board[index]) return;
+      if (placeStone(index,playerColor) && playing) requestAI();
+    }
+    function finishGame(winner,resigned = false) {
+      tickTimer(); playing = false; thinking = false; stopAI(); clearSavedGame();
+      if (winner === 0) { stats.draws++; stats.streak = 0; }
+      else if (winner === playerColor) { stats.wins++; stats.streak++; stats.bestStreak = Math.max(stats.bestStreak,stats.streak); }
+      else { stats.losses++; stats.streak = 0; }
+      storeStats(); updateUI();
+      $("resultTitle").textContent = winner === 0 ? "和棋" : winner === playerColor ? "你赢了" : resigned ? "你已认输" : "AI 获胜";
+      $("resultText").textContent = `${resigned ? "本局按失败计入战绩。" : winner === 0 ? "棋盘已满，双方未分胜负。" : `${colorName(winner)}形成五连。`}\n共 ${history.length} 手 · 用时 ${formatTime(totalMs)}`;
+      const resultColor = winner === 0 ? playerColor : winner;
+      $("resultStone").style.background = resultColor === BLACK ? "radial-gradient(circle at 35% 28%,#555,#050505 65%)" : "radial-gradient(circle at 35% 28%,#fff,#d6d2c9 70%)";
+      $("resultStone").style.display = winner === 0 ? "none" : "block";
+      $("resultModal").classList.remove("hidden");
+      setStatus("对局结束",`${history.length} 手 · ${formatTime(totalMs)}`);
+    }
+
+    function createWorker(useFallback = false) {
+      const source = $("aiWorkerSource").textContent;
+      if (!useFallback) {
+        try {
+          const blob = new Blob([source],{type: "text/javascript"});
+          return new Worker(URL.createObjectURL(blob));
+        } catch (_) {}
+      }
+      workerFallback = true;
+      try {
+        const compute = new Function("postMessage","let onmessage;\n"+source+"\nreturn handleMove;");
+        const handle = compute(data => {
+          if (worker && worker.onmessage) worker.onmessage({ data });
+        });
+        return { onmessage: null,onerror: null,postMessage: data => setTimeout(() => handle(data),40),terminate() {} };
+      } catch (error) {
+        setStatus("AI 初始化失败",error.message); return null;
+      }
+    }
+    function stopAI() {
+      if (worker) worker.terminate();
+      worker = null; thinking = false;
+    }
+    function requestAI() {
+      if (!playing || currentTurn === playerColor) return;
+      stopAI(); thinking = true;
+      const id = ++gameId, aiColor = 3-playerColor;
+      setStatus("AI 正在深度计算","开局库与多步攻防搜索已启动，请稍候。",true); updateUI();
+      worker = createWorker(workerFallback);
+      if (!worker) { thinking = false; return; }
+      worker.onmessage = event => {
+        const data = event.data;
+        if (data.gameId !== id || id !== gameId || !playing) return;
+        if (data.type === "progress") {
+          setStatus("AI 正在深度计算",`已完成 ${data.depth} 层搜索 · ${Math.round(data.nodes/1000)}k 节点 · ${(data.elapsed/1000).toFixed(1)} 秒`,true);
+          return;
+        }
+        thinking = false;
+        if (!Number.isInteger(data.index) || data.index < 0 || data.index >= 225 || board[data.index]) {
+          const empty = board.findIndex(value => !value);
+          if (empty < 0) return;
+          data.index = empty;
+        }
+        placeStone(data.index,aiColor);
+        if (playing) {
+          setStatus("轮到你落子",`AI 本手计算 ${(data.elapsed/1000).toFixed(1)} 秒，共 ${history.length} 手。`);
+          saveGame();
+        }
+      };
+      worker.onerror = event => {
+        if (id !== gameId || workerFallback) return;
+        event.preventDefault(); stopAI(); workerFallback = true; thinking = false; requestAI();
+      };
+      worker.postMessage({ board,history,aiColor,timeLimit: AI_TIME,gameId: id,seed: Date.now()%997 });
+    }
+
+    function openStart() {
+      if (playing) saveGame();
+      stopAI(); playing = false;
+      $("continueGameBtn").classList.toggle("hidden",!hasSavedGame());
+      updateStats(); $("startModal").classList.remove("hidden");
+    }
+    function askConfirm(title,text,action) {
+      confirmAction = action; $("confirmTitle").textContent = title; $("confirmText").textContent = text;
+      $("confirmModal").classList.remove("hidden");
+    }
+
+    canvas.addEventListener("pointerup",event => {
+      if (!playing || thinking || currentTurn !== playerColor) return;
+      const rect = canvas.getBoundingClientRect(), x = (event.clientX-rect.left)*canvas.width/rect.width, y = (event.clientY-rect.top)*canvas.height/rect.height;
+      const col = Math.round((x-PAD)/STEP), row = Math.round((y-PAD)/STEP);
+      if (col < 0 || col >= N || row < 0 || row >= N) return;
+      const px = PAD+col*STEP, py = PAD+row*STEP;
+      if (Math.hypot(x-px,y-py) > STEP*.48) return;
+      humanMove(row*N+col);
+    });
+    document.querySelectorAll("[data-color]").forEach(button => button.addEventListener("click",() => newGame(Number(button.dataset.color))));
+    $("continueGameBtn").addEventListener("click",restoreGame);
+    $("newGameBtn").addEventListener("click",() => {
+      if (playing) askConfirm("开始新对局","当前棋局将被放弃，但不会计入失败战绩。",openStart);
+      else openStart();
+    });
+    $("resignBtn").addEventListener("click",() => { if (playing) askConfirm("确认认输","本局将按失败计入战绩。",() => finishGame(3-playerColor,true)); });
+    $("confirmCancel").addEventListener("click",() => { confirmAction = null; $("confirmModal").classList.add("hidden"); });
+    $("confirmOk").addEventListener("click",() => { const action = confirmAction; confirmAction = null; $("confirmModal").classList.add("hidden"); if (action) action(); });
+    $("resultNewBtn").addEventListener("click",openStart);
+    document.addEventListener("visibilitychange",() => { if (document.hidden) saveGame(); lastTick = Date.now(); });
+    window.addEventListener("beforeunload",saveGame);
+    setInterval(() => { tickTimer(); if (playing && history.length % 2 === 0) saveGame(); },1000);
+
+    drawBoard(); updateUI();
+    $("continueGameBtn").classList.toggle("hidden",!hasSavedGame());
+  })();
+  </script>
+</body>
+</html>
